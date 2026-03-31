@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mtg-judge-agent"
+version = "0.1.0"
+description = "CLI-based Magic: The Gathering rules assistant using a dual-agent pipeline"
+requires-python = ">=3.11"
+dependencies = [
+    "smolagents>=1.0.0",
+    "litellm>=1.30.0",
+    "requests>=2.31.0",
+]
+
+[project.scripts]
+mtgjudge = "cli:main"
+
+[tool.setuptools]
+py-modules = ["cli", "config", "pipeline"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agents*", "tools*", "scripts*"]
+
+[tool.setuptools.package-data]
+"*" = ["prompts/*.txt", "data/.gitkeep"]

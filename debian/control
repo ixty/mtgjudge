@@ -1,0 +1,21 @@
+Source: mtg-judge-agent
+Section: games
+Priority: optional
+Maintainer: Marty <marty@localhost>
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-setuptools, pybuild-plugin-pyproject
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: mtg-judge-agent
+Architecture: all
+Depends: ${python3:Depends}, ${misc:Depends},
+ python3-requests,
+ ollama
+Recommends: python3-smolagents, python3-litellm
+Description: Magic: The Gathering rules assistant (CLI)
+ A dual-agent pipeline that accepts natural-language rules questions,
+ looks up Comprehensive Rules sections and card data via Scryfall, and
+ returns cited, step-by-step rulings using local Ollama models.
+ .
+ Requires Ollama to be running with the qwen2.5:7b and
+ mistral-small3.1 models pulled.
