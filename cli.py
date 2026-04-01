@@ -6,12 +6,16 @@ One-shot flags (run and exit):
   --card NAME           Look up a card on Scryfall
   --rulings NAME        Fetch official WotC rulings for a card
   --build-primer        Regenerate prompts/rules_primer.txt from the CR file
+  --check-ollama        Check Ollama connection and model availability
+  --research PROMPT     Run only the research agent and print its context block
 
 REPL slash commands (stay in session):
   /search <query>       Search the Comprehensive Rules
   /card <name>          Look up a card on Scryfall
   /rulings <name>       Fetch official WotC rulings for a card
   /build-primer         Regenerate prompts/rules_primer.txt from the CR file
+  /check-ollama         Check Ollama connection and model availability
+  /research <prompt>    Run only the research agent and print its context block
   /status               Show current config and file health
   /help                 List all slash commands
 """
@@ -49,6 +53,10 @@ def parse_args() -> argparse.Namespace:
                           help="Fetch official WotC rulings for a card and exit")
     one_shot.add_argument("--build-primer", action="store_true",
                           help="Regenerate prompts/rules_primer.txt and exit")
+    one_shot.add_argument("--check-ollama", action="store_true",
+                          help="Check Ollama connection and model availability, then exit")
+    one_shot.add_argument("--research", metavar="PROMPT",
+                          help="Run the research agent on PROMPT, print context block, and exit")
 
     return parser.parse_args()
 
@@ -68,23 +76,73 @@ def check_prerequisites() -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_search(query: str) -> None:
-    from tools.cr_search import search_comprehensive_rules
+    from tools.tools import search_comprehensive_rules
     print(search_comprehensive_rules(query))
 
 
 def cmd_card(name: str) -> None:
-    from tools.card_lookup import lookup_card
+    from tools.tools import lookup_card
     print(lookup_card(name))
 
 
 def cmd_rulings(name: str) -> None:
-    from tools.card_rulings import get_card_rulings
-    print(get_card_rulings(name))
+    from tools.cards import fetch_card, _format_rulings
+    _, rulings, error = fetch_card(name)
+    print(error if error else _format_rulings(rulings))
 
 
 def cmd_build_primer() -> None:
     import scripts.extract_primer as ep
     ep.main(out_file="prompts/rules_primer.txt")
+
+
+def cmd_check_ollama() -> None:
+    import requests as req
+    base = config.OLLAMA_BASE
+    try:
+        resp = req.get(f"{base}/api/tags", timeout=5)
+        resp.raise_for_status()
+    except req.exceptions.ConnectionError:
+        print(f"FAIL  Cannot connect to Ollama at {base}")
+        return
+    except req.exceptions.RequestException as e:
+        print(f"FAIL  Ollama request error: {e}")
+        return
+
+    available = {m["name"] for m in resp.json().get("models", [])}
+
+    def _check_model(label: str, model_id: str) -> None:
+        # Strip "ollama/" provider prefix before comparing
+        name = model_id.removeprefix("ollama/")
+        # Ollama API returns names with tags (e.g. "mistral-small3.1:latest");
+        # treat a tag-less config name as matching any tag.
+        if ":" in name:
+            found = name in available
+        else:
+            found = name in available or f"{name}:latest" in available
+        status = "OK  " if found else "MISSING"
+        print(f"  {status}  {label}: {name}")
+
+    print(f"OK    Ollama reachable at {base}")
+    print(f"      Models pulled ({len(available)} total):")
+    _check_model("research", config.RESEARCH_MODEL)
+    _check_model("ruling  ", config.RULING_MODEL)
+
+
+def cmd_research(prompt: str) -> None:
+    from agents.research_agent import run_research
+    print("Running research agent… (Ctrl-C to stop and print what was gathered)", flush=True)
+    try:
+        context_block = run_research(prompt)
+    except KeyboardInterrupt:
+        # run_research catches exceptions internally; KeyboardInterrupt propagates
+        from agents.research_agent import _collector
+        print("\n[interrupted]", flush=True)
+        context_block = _collector.build() if _collector else ""
+
+    print("\n--- RESEARCH CONTEXT BLOCK ---")
+    print(context_block)
+    print("--- END ---")
 
 
 def cmd_status() -> None:
@@ -110,6 +168,7 @@ def cmd_status() -> None:
     print(f"Research   : {config.RESEARCH_MODEL}")
     print(f"Ruling     : {config.RULING_MODEL}")
     print(f"Ollama     : {config.OLLAMA_BASE}")
+    print(f"Ollama ctx : {config.OLLAMA_NUM_CTX} tokens")
     print(f"Max steps  : research={config.MAX_RESEARCH_STEPS}  ruling={config.MAX_RULING_STEPS}")
 
 
@@ -119,6 +178,8 @@ Slash commands
   /card <name>        Look up a card on Scryfall
   /rulings <name>     Fetch official WotC rulings for a card
   /build-primer       Regenerate prompts/rules_primer.txt from the CR file
+  /check-ollama       Check Ollama connection and model availability
+  /research <prompt>  Run only the research agent and print its context block
   /status             Show current config and file health
   /help               Show this message
   quit / exit / q     End the session\
@@ -138,6 +199,8 @@ _COMMANDS: list[tuple[str, bool, callable]] = [
     ("/card ",        True,  cmd_card),
     ("/rulings ",     True,  cmd_rulings),
     ("/build-primer", False, lambda: cmd_build_primer()),
+    ("/check-ollama", False, cmd_check_ollama),
+    ("/research ",    True,  cmd_research),
     ("/status",       False, cmd_status),
     ("/help",         False, cmd_help),
 ]
@@ -185,6 +248,12 @@ def main() -> None:
         return
     if args.build_primer:
         cmd_build_primer()
+        return
+    if args.check_ollama:
+        cmd_check_ollama()
+        return
+    if args.research:
+        cmd_research(args.research)
         return
 
     # Interactive REPL

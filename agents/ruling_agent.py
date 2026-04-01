@@ -28,6 +28,7 @@ def build_ruling_agent() -> ToolCallingAgent:
         model_id=config.RULING_MODEL,
         api_base=config.OLLAMA_BASE,
         temperature=config.MODEL_TEMPERATURE,
+        num_ctx=config.OLLAMA_NUM_CTX,
     )
     return ToolCallingAgent(
         tools=[],

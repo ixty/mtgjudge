@@ -14,7 +14,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config
-from tools.cr_search import _cr_index
+from tools.cr import _cr_index
 
 _DEFAULT_OUT = "prompts/rules_primer.txt"
 

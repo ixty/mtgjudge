@@ -3,21 +3,17 @@ Orchestrates the research → ruling two-step pipeline for each user turn.
 """
 
 import config
-from agents.research_agent import build_research_agent
+from agents.research_agent import run_research
 from agents.ruling_agent import build_ruling_agent
 
-# Agents are initialised once and reused across turns.
-_research_agent = None
 _ruling_agent = None
 
 
-def _get_agents():
-    global _research_agent, _ruling_agent
-    if _research_agent is None:
-        _research_agent = build_research_agent()
+def _get_ruling_agent():
+    global _ruling_agent
     if _ruling_agent is None:
         _ruling_agent = build_ruling_agent()
-    return _research_agent, _ruling_agent
+    return _ruling_agent
 
 
 def _build_research_prompt(question: str, history: list[dict]) -> str:
@@ -50,11 +46,11 @@ def run_pipeline(question: str, history: list[dict], verbose: bool = False) -> s
     Returns:
         The ruling agent's final answer as a string.
     """
-    research_agent, ruling_agent = _get_agents()
+    ruling_agent = _get_ruling_agent()
 
     # Step 1: Research
     research_prompt = _build_research_prompt(question, history)
-    context_block = research_agent.run(research_prompt)
+    context_block = run_research(research_prompt)
 
     if verbose:
         print("\n--- RESEARCH CONTEXT ---")

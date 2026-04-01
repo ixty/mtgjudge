@@ -24,38 +24,40 @@ def _mock_model():
 # ---------------------------------------------------------------------------
 
 class TestResearchAgent:
+    def _get_agent(self, mock_model):
+        """Force recreation of the cached agent with a mock model."""
+        import agents.research_agent as mod
+        mod._agent = None
+        mod._collector = None
+        agent, _ = mod._get_agent_and_collector()
+        return agent
+
     def test_builds_without_error(self):
         with patch("agents.research_agent.LiteLLMModel", return_value=_mock_model()):
-            from agents.research_agent import build_research_agent
-            agent = build_research_agent()
+            agent = self._get_agent(_mock_model())
             assert isinstance(agent, ToolCallingAgent)
 
-    def test_has_three_tools(self):
+    def test_has_two_tools(self):
         with patch("agents.research_agent.LiteLLMModel", return_value=_mock_model()):
-            from agents.research_agent import build_research_agent
-            agent = build_research_agent()
-            # smolagents always adds final_answer; we expect our 3 + that 1
-            assert len(agent.tools) == 4
+            agent = self._get_agent(_mock_model())
+            # smolagents always adds final_answer; we expect our 2 + that 1
+            assert len(agent.tools) == 3
 
     def test_tool_names(self):
         with patch("agents.research_agent.LiteLLMModel", return_value=_mock_model()):
-            from agents.research_agent import build_research_agent
-            agent = build_research_agent()
+            agent = self._get_agent(_mock_model())
             names = set(agent.tools.keys())
-            assert {"search_comprehensive_rules", "lookup_card", "get_card_rulings"} <= names
+            assert {"search_comprehensive_rules", "lookup_card"} <= names
 
     def test_max_steps(self):
         with patch("agents.research_agent.LiteLLMModel", return_value=_mock_model()):
             import config
-            from agents.research_agent import build_research_agent
-            agent = build_research_agent()
+            agent = self._get_agent(_mock_model())
             assert agent.max_steps == config.MAX_RESEARCH_STEPS
 
     def test_instructions_loaded(self):
         with patch("agents.research_agent.LiteLLMModel", return_value=_mock_model()):
-            from agents.research_agent import build_research_agent
-            agent = build_research_agent()
-            # instructions is stored directly on the agent as agent.instructions
+            agent = self._get_agent(_mock_model())
             assert "research" in agent.instructions.lower()
 
 
